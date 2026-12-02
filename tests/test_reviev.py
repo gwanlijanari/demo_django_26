@@ -6,38 +6,24 @@ from courses.models import Course
 
 User = get_user_model()
 
-@pytest.mark.negative
+
 @pytest.mark.django_db
-def test_review_only_for_done_tutorial(client):
+@pytest.mark.parametrize("status,should_create", [
+    pytest.param(Tutorial.StatusChoice.active, False, marks=pytest.mark.negative),
+    pytest.param(Tutorial.StatusChoice.done,   True,  marks=pytest.mark.positive),
+])
+def test_review_depends_on_tutorial_status(client, status, should_create):
     user = User.objects.create_user(username='student1', password='password123')
     student = user.student
     course = Course.objects.create(code='A1')
-    
-    active_tutorial = Tutorial.objects.create(
-        title='Активная', course=course, student=student,
-        status=Tutorial.StatusChoice.active
+
+    tutorial = Tutorial.objects.create(
+        title='', course=course, student=student,
+        status=status,
     )
-    
+
     client.login(username='student1', password='password123')
-    url = reverse('requests:review', args=[active_tutorial.id])
-    response = client.post(url, {'value': 'Круто!'})
-    
-    assert not Review.objects.filter(tutorial=active_tutorial).exists()
-    
-@pytest.mark.positive
-@pytest.mark.django_db
-def test_review_for_done_tutorial(client):
-    user = User.objects.create_user(username='student2', password='password123')
-    student = user.student
-    course = Course.objects.create(code='A2')
-    
-    done_tutorial = Tutorial.objects.create(
-        title='Завершенная', course=course, student=student,
-        status=Tutorial.StatusChoice.done
-    )
-    
-    client.login(username='student2', password='password123')
-    url = reverse('requests:review', args=[done_tutorial.id])
-    response = client.post(url, {'value': 'Круто!'})
-    
-    assert Review.objects.filter(tutorial=done_tutorial).exists()
+    url = reverse('requests:review', args=[tutorial.id])
+    client.post(url, {'value': 'отзыв'})
+
+    assert Review.objects.filter(tutorial=tutorial).exists() is should_create
